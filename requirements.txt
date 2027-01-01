@@ -1,0 +1,16 @@
+streamlit==1.56.0
+altair
+scapy
+interpret-core
+imodels
+xgboost
+shap
+scikit-learn
+pandas
+numpy
+matplotlib
+joblib
+pyyaml
+
+# only for the tests
+pytest

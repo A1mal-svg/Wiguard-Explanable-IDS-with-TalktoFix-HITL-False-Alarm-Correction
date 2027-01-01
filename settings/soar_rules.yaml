@@ -1,0 +1,145 @@
+# =====================================================================
+#  SOAR RULES - what WiGuard recommends when it flags something.
+#
+#  How it works: the explainable model gives the REASONS (features) that
+#  pushed a connection/frame towards ATTACK, strongest first. For each
+#  reason, WiGuard goes down the list below and uses the FIRST rule that fits.
+#
+#  A rule can check:
+#    feature_contains     : the reason's name contains one of these words
+#    feature_not_contains : ...and does NOT contain these words
+#    feature_is           : the reason's name is exactly one of these
+#    value                : zero / not_zero / any (default any)
+#    frame_kind           : (Wi-Fi) the frame is one of these kinds
+#    frame_type           : (Wi-Fi) data
+#  message / action can show values:
+#    {feature} {value} {flag} {frame_kind} {reason_code} {severity}
+#
+#  To ADD a rule: copy a block, place it where it should be checked
+#  (rules higher up are checked first), and edit it.
+# =====================================================================
+
+severity:
+  critical_above: 0.85          # model confidence above this = CRITICAL, otherwise HIGH
+
+wired:
+  max_actions: 2
+  ignore_features_starting_with: [is_]          # protocol indicators are context, not reasons
+  ignore_flag_features_if_not_tcp: yes          # UDP has no TCP flags
+  fallback:
+    message: "Behavioral anomaly detected."
+    action: "Isolate host & forward audit entry to the SOC panel."
+  rules:
+    - name: packet rate
+      feature_contains: [rate]
+      message: "Abnormal packet rate '{feature}' (Observed: {value:.2f} pkts/s)."
+      action: "Deploy rate-limiting policy (threshold: <500 pkts/s)."
+
+    - name: flow duration
+      feature_contains: [duration]
+      message: "Unusual flow duration '{feature}' (Observed: {value:.0f} µs)."
+      action: "Force TCP connection reset (RST) on the active session."
+
+    - name: missing TCP flag
+      feature_contains: [flag]
+      value: zero
+      message: "No {flag} flag anywhere in this flow ('{feature}' = 0%) - abnormal TCP conversation, typical of scans or floods."
+      action: "Enable stateful firewall flag inspection & drop malformed packets."
+
+    - name: irregular TCP flags
+      feature_contains: [flag]
+      message: "Irregular TCP flag usage '{feature}' ({value:.0%} of packets)."
+      action: "Enable stateful firewall flag inspection & drop malformed packets."
+
+    - name: identical packet sizes
+      feature_contains: [std]
+      value: zero
+      message: "Every packet in this flow has the same size ('{feature}' = 0) - typical of automated / flood traffic."
+      action: "Enforce per-source rate limiting & throttle the flow."
+
+    - name: zero payload (scan / probe)
+      feature_is: [pkt_len_avg, pkt_len_max, tot_bytes]
+      value: zero
+      message: "Zero-payload traffic in '{feature}' (Observed: 0 bytes) - typical of port scans / probes."
+      action: "Enable port-scan detection & temporarily block the source IP."
+
+    - name: payload size
+      feature_contains: [len, bytes, size]
+      message: "Payload anomaly in '{feature}' (Observed: {value:.0f} bytes)."
+      action: "Enforce packet-size limits & traffic throttling."
+
+wireless:
+  max_actions: 3
+  skip_empty_values: yes        # an empty field (e.g. IP field in a Wi-Fi management frame) is not a reason
+  fallback:
+    message: "Wireless behavioural anomaly."
+    action: "Isolate the client & forward an audit entry to the SOC panel."
+  rules:
+    - name: deauth / disassoc flood
+      feature_contains: [subtype, reason_code, fc.type]
+      frame_kind: [deauthentication, disassociation]
+      message: "Suspicious {frame_kind} frame (reason code {reason_code:.0f})."
+      action: "Enforce 802.11w Protected Management Frames (PMF) & rate-limit management frames per source."
+
+    - name: (re)association abuse
+      feature_contains: [subtype, fc.type]
+      frame_kind: [association request, association response, reassociation request, reassociation response]
+      message: "Abnormal {frame_kind} activity."
+      action: "Rate-limit (re)association requests per client & temporarily blacklist the source MAC."
+
+    - name: rogue AP / evil twin
+      feature_contains: [subtype, beacon, capabilities]
+      frame_kind: [beacon, probe response]
+      message: "Anomalous {frame_kind} - possible rogue AP / evil twin."
+      action: "Check BSSID against the authorised-AP list, alert SOC & locate the transmitter."
+
+    - name: signal strength
+      feature_contains: [signal, antsignal]
+      message: "Unusual signal strength ({value:.0f} dBm) - transmitter not matching known APs/clients."
+      action: "Locate the transmitter & compare against the AP signal profile."
+
+    - name: handshake (KRACK / Kr00k)
+      feature_contains: [eapol, keydes, rsn]
+      message: "Abnormal 4-way-handshake / EAPOL activity (KRACK/Kr00k pattern)."
+      action: "Force re-keying, verify clients are patched & prefer WPA3."
+
+    - name: retransmissions
+      feature_contains: [retry]
+      message: "Abnormal retransmissions - possible jamming or flooding."
+      action: "Monitor channel utilisation & move the AP to a cleaner channel."
+
+    - name: NAV / duration
+      feature_contains: [duration]
+      feature_not_contains: [frame]
+      message: "Abnormal NAV/duration value ({value:.0f} µs) - virtual-jamming pattern."
+      action: "Cap the accepted NAV duration on the AP & alert SOC."
+
+    - name: unprotected deauth
+      feature_contains: [protected]
+      value: zero
+      frame_kind: [deauthentication, disassociation]
+      message: "Unprotected {frame_kind} frame - can be forged by anyone nearby."
+      action: "Enforce 802.11w Protected Management Frames (PMF) on the AP."
+
+    - name: unencrypted data
+      feature_contains: [protected]
+      value: zero
+      frame_type: data
+      message: "Unencrypted data frame where protection is expected."
+      action: "Drop unprotected data frames & enforce WPA2/WPA3."
+
+    - name: unprotected management frame
+      feature_contains: [protected]
+      value: zero
+      message: "Unprotected management frame."
+      action: "Enable 802.11w PMF & monitor management traffic from this source."
+
+    - name: PHY / data rate
+      feature_contains: [rate, phy]
+      message: "Unusual PHY / data rate ({value:.0f})."
+      action: "Flag the device & enforce a minimum basic rate on the AP."
+
+    - name: upper-layer traffic
+      feature_contains: [tcp, udp, data.len, frame.len, ip.]
+      message: "Upper-layer anomaly in '{feature}'."
+      action: "Forward this client's traffic to the wired branch for flow inspection & block the source if confirmed."

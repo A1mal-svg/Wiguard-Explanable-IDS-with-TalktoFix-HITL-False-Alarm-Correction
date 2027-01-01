@@ -1,0 +1,91 @@
+# =====================================================================
+#  MODELS that "Train & compare" uses.
+#
+#  To ADD a model: copy one block, change the name / library / class.
+#  To switch a model OFF: change  use: yes  to  use: no
+#
+#  library + class = where the model comes from (like an address).
+#  settings        = the model's options (same as in the old scripts).
+#  type            = glass-box (readable) or black-box (only for comparison).
+#  how_it_works / why / drawing = used for the "how each model works" figures
+#  (drawing: tree, figs, ebm, forest, boosting - or leave it out for text only).
+# =====================================================================
+
+- name: EBM
+  type: glass-box
+  drawing: ebm
+  how_it_works: "Learns one simple curve per feature (e.g. 'the fewer PSH flags, the riskier') and adds the curves up to get the final score."
+  why: "Glass-box: every curve can be drawn and checked, and each alert's reasons add up EXACTLY to the score."
+  use: yes
+  branches: [wired, wireless]
+  library: interpret.glassbox
+  class: ExplainableBoostingClassifier
+  install_name: interpret                 # pip package name, installed automatically if missing
+  settings: {interactions: 5, outer_bags: 4, random_state: 42, n_jobs: -1}
+  wireless_settings: {interactions: 3, outer_bags: 2, random_state: 42, n_jobs: -1}
+  max_train_rows: {wireless: 60000}       # EBM is slow: same training size as Steps 14/15
+  fit_with_balanced_weights: yes          # normal and attack count equally
+
+- name: FIGS
+  type: glass-box
+  drawing: figs
+  how_it_works: "Grows a few very small yes/no trees at the same time and adds their answers together."
+  why: "Glass-box: the whole model is a handful of yes/no questions that fit on one page."
+  use: yes
+  branches: [wired, wireless]
+  library: imodels
+  class: FIGSClassifier
+  install_name: imodels
+  settings: {max_rules: 12, random_state: 42}
+  fit_with_balanced_weights: yes
+
+- name: Decision Tree (depth 4)
+  type: glass-box
+  drawing: tree
+  how_it_works: "Asks up to 4 yes/no questions in a row (e.g. 'is the packet rate above 500?') and ends in a verdict."
+  why: "Glass-box: you can follow every decision by hand, but it is often less accurate."
+  use: yes
+  branches: [wired, wireless]
+  library: sklearn.tree
+  class: DecisionTreeClassifier
+  settings: {max_depth: 4, min_samples_leaf: 50, class_weight: balanced, random_state: 42}
+
+- name: XGBoost
+  type: black-box
+  drawing: boosting
+  how_it_works: "Builds hundreds of trees one after another; each new tree fixes the mistakes of the ones before."
+  why: "Black-box: hundreds of trees working together - too many to read. Needs SHAP to estimate its reasons."
+  use: yes
+  branches: [wired, wireless]
+  library: xgboost
+  class: XGBClassifier
+  install_name: xgboost
+  settings: {n_estimators: 100, max_depth: 4, learning_rate: 0.05, gamma: 0.2, reg_lambda: 2.0,
+             subsample: 0.8, random_state: 42}
+  wireless_settings: {n_estimators: 200, max_depth: 5, learning_rate: 0.1, subsample: 0.8,
+                      random_state: 42}
+
+- name: Random Forest
+  type: black-box
+  drawing: forest
+  how_it_works: "Builds many different trees on random parts of the data and lets them vote."
+  why: "Black-box: 100 trees voting together cannot be read as one set of rules."
+  use: yes
+  branches: [wired, wireless]
+  library: sklearn.ensemble
+  class: RandomForestClassifier
+  settings: {n_estimators: 100, max_depth: 6, min_samples_leaf: 10, class_weight: balanced,
+             n_jobs: -1, random_state: 42}
+
+# Example of adding a new model (switched off). Change "use: no" to "use: yes" to try it.
+- name: LightGBM
+  type: black-box
+  drawing: boosting
+  how_it_works: "Like XGBoost: many trees built one after another, each fixing earlier mistakes (faster version)."
+  why: "Black-box: too many trees to read."
+  use: no
+  branches: [wired, wireless]
+  library: lightgbm
+  class: LGBMClassifier
+  install_name: lightgbm
+  settings: {n_estimators: 200, class_weight: balanced, random_state: 42, verbose: -1}

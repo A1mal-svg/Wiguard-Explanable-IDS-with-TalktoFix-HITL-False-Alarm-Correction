@@ -1,0 +1,50 @@
+# =====================================================================
+#  WiGuard main settings
+#  Which dataset and which trained model each part ("branch") uses.
+#  Lines starting with # are notes for humans - the program ignores them.
+# =====================================================================
+
+branches:
+
+  wired:
+    dataset: unsw_nb15                              # file in settings/datasets/ (without .yaml)
+    final_model: models/wired_ebm.pkl               # Public benchmark-trained EBM; learn private places locally
+    final_model_features: models/wired_feature_names.pkl
+    original_model: models/wired_ebm.pkl            # Step 10: EBM before learning our network
+    expected_balanced_accuracy: 0.952               # what we measured before (used as a check)
+
+  wireless:
+    dataset: awid3
+    final_model: models/wireless_v15_ebm.pkl        # Step 15, version D
+    final_model_features: models/wireless_v15_feature_names.pkl
+    expected_balanced_accuracy: 0.866
+
+# A connection / frame is called an ATTACK when the model is at least this sure (0.5 = 50%)
+alert_threshold: 0.5
+
+# Models trained from the menu are saved here, so the final models above are never overwritten
+new_models_folder: models/trained_by_menu
+
+# Device-level port-scan check (used when testing a recording)
+# A device is flagged when, inside one time window, it tries many different ports on one
+# computer (PORT SCAN) or the same port on many local computers (NETWORK SWEEP).
+scan_check:
+  window_seconds: 60      # length of the time window
+  min_targets: 20         # how many different ports / computers count as a scan
+
+# Plain-language explanations written by a small AI model on this laptop (Ollama).
+# Nothing is sent to the internet. If Ollama is not running, a simple built-in sentence is used.
+plain_explanations:
+  use: yes                # no = switch the plain explanations off
+  model: qwen3:4b-instruct  # the Ollama model (download once with: ollama pull qwen3:4b-instruct)
+  max_alerts: 3           # how many of the top alerts get a plain explanation
+  timeout_seconds: 300    # give up on one explanation after this long (then the built-in text is used)
+  keep_loaded_minutes: 30 # keep the AI in memory this long, so the next run starts fast
+  url: http://localhost:11434
+
+# Talk-to-fix (option 12): fixing false alarms in plain words
+talk_to_fix:
+  max_recall_drop: 0.005   # refuse a fix if attack detection drops by more than 0.5 percentage points
+
+# Where the menu looks for Wireshark recordings (.pcap / .pcapng)
+recordings_folders: [".", "recordings"]

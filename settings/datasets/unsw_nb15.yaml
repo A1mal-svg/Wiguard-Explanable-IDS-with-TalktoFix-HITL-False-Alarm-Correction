@@ -1,0 +1,78 @@
+# =====================================================================
+#  DATASET: CIC UNSW-NB15 (wired branch)
+#  To add another CICFlowMeter-style dataset (e.g. CIC-IDS2017/2018):
+#  copy this file, give it a new name, change the paths and labels.
+# =====================================================================
+name: CIC UNSW-NB15
+branch: wired
+format: cicflowmeter               # reader that understands CICFlowMeter columns
+
+file: data/CIC UNSW-NB15/CICFlowMeter.csv
+label_column: Label
+normal_labels: ["0", "0.0", "benign", "normal"]
+timestamp_column: Timestamp
+timestamp_format: "%d/%m/%Y %I:%M:%S %p"
+
+# Honest test: train on the FIRST day, test on the LATER days (Step 7/10)
+split: first_day_vs_later_days
+
+# Ready-made split saved by Step 10 (used if it exists - much faster)
+cache_train: data/processed/unsw_time_train_v3.csv
+cache_test: data/processed/unsw_time_test_v3.csv
+
+benign_keep_fraction: 0.50         # keep half of the normal rows when building the split
+max_rows: {normal: 300000, attack: 100000}
+
+# WiGuard's wired features (calculated the same way from any CICFlowMeter file and from pcaps)
+features: [flow_duration, rate, pkt_len_min, pkt_len_max, pkt_len_avg, pkt_len_std, tot_bytes,
+           fin_flag_ratio, syn_flag_ratio, rst_flag_ratio, psh_flag_ratio, ack_flag_ratio,
+           ece_flag_ratio, cwr_flag_ratio, is_tcp, is_udp]
+
+# Columns we do NOT use on purpose, and why (shown in the features table)
+not_used:
+  - reason: "Shortcut: on its own it almost perfectly separated attacks in the lab (Step 2) - a leak, not behaviour"
+    columns: ["IAT (time between packets)"]
+  - reason: "Identifies the lab's own machines - the model would learn WHO, not WHAT"
+    columns: ["Source / destination IP address", "Source / destination port"]
+  - reason: "When it happened is not how it behaves (and attacks were run at set times)"
+    columns: ["Timestamp"]
+
+# Attack types: plain-English explanations (shown in the attacks table)
+# Descriptions based on the dataset authors' documentation (UNSW Canberra / CIC UNB).
+attacks:
+  Fuzzers:
+    stands_for: "Fuzzing"
+    plain: "Sends random or broken input to a program to make it crash and reveal weak spots."
+    type: "Probing for weaknesses"
+  Analysis:
+    stands_for: "Analysis attacks"
+    plain: "Studies traffic, code or protocols (e.g. port scans, spam, HTML file tricks) to find a way in."
+    type: "Information gathering"
+  Backdoor:
+    stands_for: "Backdoors"
+    plain: "Uses a hidden entrance to get into a computer without permission and control it."
+    type: "Unauthorised access"
+  DoS:
+    stands_for: "Denial of Service"
+    plain: "Overloads a computer or service with traffic so real users can't use it."
+    type: "Overload / disruption"
+  Exploits:
+    stands_for: "Exploits"
+    plain: "Takes advantage of a known software bug to break in or run unwanted commands."
+    type: "Unauthorised access"
+  Generic:
+    stands_for: "Generic (cipher) attacks"
+    plain: "Attacks against encryption that work on any block cipher, regardless of how it is built."
+    type: "Breaking encryption"
+  Reconnaissance:
+    stands_for: "Reconnaissance (footprinting)"
+    plain: "'Scouting': scans the network to find computers and open doors before attacking (like nmap)."
+    type: "Information gathering"
+  Shellcode:
+    stands_for: "Shellcode"
+    plain: "A small piece of attack code slipped into a vulnerable program to take control of it."
+    type: "Unauthorised access"
+  Worms:
+    stands_for: "Worms"
+    plain: "Malware that copies itself from computer to computer across the network on its own."
+    type: "Self-spreading malware"

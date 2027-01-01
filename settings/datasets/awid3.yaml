@@ -1,0 +1,101 @@
+# =====================================================================
+#  DATASET: AWID3 sample (wireless branch)
+# =====================================================================
+name: AWID3 (sample)
+branch: wireless
+format: awid3
+
+file: data/AWID3/awid3_sample.csv.gz
+cache: data/processed/awid3_parsed.pkl
+label_column: Label
+normal_labels: ["normal", "0", "benign"]
+
+# Honest test: whole capture files are kept apart (30% of files for testing)
+split: by_capture_file
+test_fraction: 0.30
+max_train_rows: 150000
+
+# Wi-Fi fields read from the dataset
+columns: [frame.len, frame.time_delta, radiotap.channel.flags.cck, radiotap.channel.flags.ofdm,
+          radiotap.channel.freq, radiotap.datarate, radiotap.dbm_antsignal, radiotap.length,
+          radiotap.rxflags, wlan.duration, wlan.fc.ds, wlan.fc.frag, wlan.fc.order, wlan.fc.moredata,
+          wlan.fc.protected, wlan.fc.pwrmgt, wlan.fc.type, wlan.fc.retry, wlan.fc.subtype,
+          wlan.fcs.bad_checksum, wlan.fixed.beacon, wlan.fixed.capabilities.ess,
+          wlan.fixed.capabilities.ibss, wlan.fixed.reason_code, wlan.tag.length, wlan_radio.duration,
+          wlan_radio.channel, wlan_radio.data_rate, wlan_radio.frequency, wlan_radio.signal_dbm,
+          wlan_radio.phy, wlan.rsn.capabilities.mfpc, wlan_rsna_eapol.keydes.msgnr,
+          wlan_rsna_eapol.keydes.data_len, eapol.keydes.key_len, eapol.len, eapol.type, ip.proto,
+          data.len, udp.length, tcp.flags.syn, tcp.flags.ack, tcp.flags.fin, tcp.flags.push,
+          tcp.flags.reset]
+
+# Fields we must NOT learn from, and why (Steps 14 and 15)
+never_use:
+  - reason: "Describes the lab (which channel was used), not the attack - Step 14"
+    columns: [radiotap.channel.freq, wlan_radio.channel, wlan_radio.frequency]
+  - reason: "Describes where devices stood in the lab, not the attack - Step 14"
+    columns: [radiotap.dbm_antsignal, wlan_radio.signal_dbm]
+  - reason: "Describes the attack TOOL (it wrote different values in different recordings) - Step 15"
+    columns: [wlan.duration, wlan_radio.duration]
+
+# Simple yes/no "what kind of frame is this" features (Step 15)
+add_frame_kind_flags: yes
+
+# Fields that are labels, not numbers on a scale
+categorical: [wlan.fc.type, wlan.fc.subtype, wlan.fc.ds, wlan.fixed.reason_code, ip.proto,
+              eapol.type, wlan_radio.phy]
+
+# Attack types: plain-English explanations (shown in the attacks table)
+# Based on the AWID3 paper (Chatzoglou, Kambourakis & Kolias, IEEE Access 2021).
+attacks:
+  Deauth:
+    stands_for: "Deauthentication"
+    plain: "Sends fake 'you are disconnected' messages so devices are kicked off the Wi-Fi."
+    type: "Wi-Fi disruption (DoS)"
+  Disas:
+    stands_for: "Disassociation"
+    plain: "Like Deauth: fake 'disassociate' messages that drop devices from the access point."
+    type: "Wi-Fi disruption (DoS)"
+  (Re)Assoc:
+    stands_for: "(Re)Association"
+    plain: "Fake 'join' / 're-join' messages that confuse the access point and break real connections."
+    type: "Wi-Fi disruption (DoS)"
+  Rogue_AP:
+    stands_for: "Rogue Access Point"
+    plain: "An unauthorised access point set up to look like part of the network."
+    type: "Fake access point"
+  Evil_Twin:
+    stands_for: "Evil Twin"
+    plain: "A fake copy of the real Wi-Fi (same name) that lures devices to connect to the attacker."
+    type: "Fake access point"
+  Krack:
+    stands_for: "Key Reinstallation Attack"
+    plain: "Replays a step of the Wi-Fi password handshake to weaken the encryption so traffic can be read."
+    type: "Breaking Wi-Fi encryption"
+  Kr00k:
+    stands_for: "Kr00k (CVE-2019-15126)"
+    plain: "After a forced disconnect, some Wi-Fi chips send leftover data with an all-zero key, so it can be read."
+    type: "Breaking Wi-Fi encryption"
+  SSH:
+    stands_for: "SSH brute force"
+    plain: "Guesses passwords again and again to log in to a computer remotely."
+    type: "Password guessing"
+  Botnet:
+    stands_for: "Botnet"
+    plain: "Infected devices secretly take orders from the attacker's command server."
+    type: "Infected devices"
+  Malware:
+    stands_for: "Malware"
+    plain: "Harmful software sent to or downloaded by a device over the network."
+    type: "Infected devices"
+  SQL_Injection:
+    stands_for: "SQL Injection"
+    plain: "Types database commands into a website form to read or change data it shouldn't."
+    type: "Web application attack"
+  SSDP:
+    stands_for: "SSDP amplification"
+    plain: "Abuses the device-discovery protocol (UPnP) to flood a target with replies."
+    type: "Flood (DoS)"
+  Website_spoofing:
+    stands_for: "Website spoofing"
+    plain: "Shows a fake copy of a real website to trick users into typing their passwords."
+    type: "Fake website / phishing"
